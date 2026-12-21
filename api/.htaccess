@@ -1,0 +1,3 @@
+RewriteEngine On
+RewriteRule ^availability/?$ availability.php [L,QSA]
+RewriteRule ^bookings/?$ bookings.php [L,QSA]
