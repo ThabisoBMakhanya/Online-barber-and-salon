@@ -7,6 +7,11 @@ require_once dirname(__DIR__) . '/lib/booking_catalog.php';
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');
 
+require_once dirname(__DIR__) . '/lib/session.php';
+startSecureSession();
+requireAuth();
+requireCsrf();
+
 function respond(int $status, array $payload): never
 {
     http_response_code($status);
@@ -52,6 +57,7 @@ if ($date < $today || $date > $today->modify('+13 days')) {
 try {
     $pdo = getDatabaseConnection();
     ensureBookingSchema($pdo);
+    ensureAttendeeSchema($pdo);
 
     $statement = $pdo->prepare(
         "SELECT barber_id, TO_CHAR(appointment_time, 'HH24:MI') AS appointment_time, duration_minutes

@@ -5,27 +5,132 @@ function bookingServices(): array
 {
     return [
         [
-            'id' => 'classic-cut',
-            'name' => 'Classic Cut',
+            'id' => 'plain-cut',
+            'name' => 'Plain Cut',
             'duration' => 30,
-            'price' => 250,
-            'description' => 'A tailored cut with clean edges and an easy-to-wear finish.',
+            'price' => 40,
+            'description' => 'A clean, straightforward haircut with neat edges and a tidy finish.',
         ],
         [
-            'id' => 'skin-fade',
-            'name' => 'Skin Fade',
+            'id' => 'fade-haircut',
+            'name' => 'Fade Haircut',
             'duration' => 45,
-            'price' => 300,
-            'description' => 'A smooth blend, crisp outline, and careful finish.',
+            'price' => 50,
+            'description' => 'Our signature fade: a smooth blend, crisp outline and careful finish.',
+        ],
+        [
+            'id' => 'kids-haircut',
+            'name' => 'Kids Haircut',
+            'duration' => 30,
+            'price' => 30,
+            'estimated' => true,
+            'description' => 'Fresh, neat haircuts for kids. Estimated price; confirmed at booking.',
         ],
         [
             'id' => 'beard-trim',
             'name' => 'Beard Trim',
             'duration' => 20,
-            'price' => 150,
-            'description' => 'Even out the length and refine the shape around your beard.',
+            'price' => 30,
+            'estimated' => true,
+            'description' => 'Shape and tidy your beard with clean lines and a sharp finish. Estimated price; confirmed at booking.',
+        ],
+        [
+            'id' => 'black-dye',
+            'name' => 'Black Dye',
+            'duration' => 60,
+            'price' => 100,
+            'description' => 'Full black hair dye for an even, rich, long-lasting colour.',
+        ],
+        [
+            'id' => 'hair-colour',
+            'name' => 'Hair Colour / Dye',
+            'duration' => 60,
+            'price' => 120,
+            'estimated' => true,
+            'description' => 'Permanent colour in other shades beyond black. Estimated from E120; final quote depends on hair length and density.',
+        ],
+        [
+            'id' => 'hair-enhancement',
+            'name' => 'Hair Enhancement',
+            'duration' => 45,
+            'price' => 100,
+            'estimated' => true,
+            'description' => 'Treatments and styling to enhance texture, volume and shine. Estimated price; confirmed at booking.',
+        ],
+        [
+            'id' => 'hair-treatment',
+            'name' => 'Hair Treatment',
+            'duration' => 45,
+            'price' => 50,
+            'description' => 'A conditioning hair treatment to refresh and nourish your hair.',
+        ],
+        [
+            'id' => 'haircut-facial-combo',
+            'name' => 'Haircut + Facial Combo',
+            'duration' => 75,
+            'price' => 130,
+            'estimated' => true,
+            'description' => 'Our new combo: a fresh haircut paired with a deep-cleansing facial. Estimated price; confirmed at booking.',
+        ],
+        [
+            'id' => 'wash-massage',
+            'name' => 'Wash & Massage',
+            'duration' => 30,
+            'price' => 50,
+            'estimated' => true,
+            'description' => 'A relaxing hair wash and scalp massage. Estimated price; confirmed at booking.',
+        ],
+        [
+            'id' => 'dreadlocks-planting',
+            'name' => 'Dreadlocks Planting',
+            'duration' => 90,
+            'price' => 250,
+            'description' => 'Full dreadlocks planting and installation, neatly sectioned and finished.',
+        ],
+        [
+            'id' => 'dreadlocks-care',
+            'name' => 'Dreadlocks Care & Retouch',
+            'duration' => 60,
+            'price' => 120,
+            'estimated' => true,
+            'description' => 'Wash, care and retouch for existing dreadlocks. Estimated price; confirmed at booking.',
+        ],
+        [
+            'id' => 'manicure-nail-polish',
+            'name' => 'Manicure + Nail Polish',
+            'duration' => 45,
+            'price' => 120,
+            'description' => 'A full manicure finished with nail polish for neat, polished hands.',
         ],
     ];
+}
+
+function bookingServiceName(string $serviceId): string
+{
+    static $names = null;
+    if ($names === null) {
+        $names = array_column(bookingServices(), 'name', 'id') + [
+            // Names used by earlier versions of the catalog, kept for existing bookings.
+            'classic-cut' => 'Classic Cut',
+            'skin-fade' => 'Skin Fade',
+            'beard-trim' => 'Beard Trim',
+            'bald' => 'Bald Shave',
+            'high-top-fade' => 'High Top Fade',
+            'taper-cut' => 'Taper Cut',
+            'line-up' => 'Line Up',
+            'twist-out' => 'Twist Out',
+            'box-braids' => 'Box Braids',
+            'cornrows' => 'Cornrows',
+            'kids-haircut' => 'Kids Haircut',
+            'haircut-facial-combo' => 'Haircut + Facial Combo',
+            'hair-colour' => 'Hair Colour / Dye',
+            'hair-enhancement' => 'Hair Enhancement',
+            'wash-massage' => 'Wash & Massage',
+            'dreadlocks-care' => 'Dreadlocks Care',
+        ];
+    }
+
+    return $names[$serviceId] ?? ucwords(str_replace(['-', '_'], ' ', $serviceId));
 }
 
 function bookingBarbers(): array

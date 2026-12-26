@@ -3,17 +3,11 @@ declare(strict_types=1);
 
 require_once dirname(__DIR__) . '/lib/database.php';
 require_once dirname(__DIR__) . '/lib/booking_catalog.php';
-
-$isHttps = isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off';
-session_set_cookie_params([
-    'httponly' => true,
-    'secure' => $isHttps,
-    'samesite' => 'Lax',
-]);
-session_start();
+require_once dirname(__DIR__) . '/lib/session.php';
+startSecureSession();
 
 if (!isset($_SESSION['user_id'])) {
-    header('Location: ../login.php');
+    header('Location: ../login.php?next=company%2Fbookings.php');
     exit;
 }
 
@@ -46,8 +40,10 @@ try {
         $pageError = 'This account does not have company access.';
     } else {
         ensureBookingSchema($pdo);
+        ensureAttendeeSchema($pdo);
         $bookingStatement = $pdo->query(
             "SELECT
+                id,
                 reference,
                 service_ids::text AS service_ids,
                 barber_id,
@@ -61,7 +57,7 @@ try {
                 status,
                 created_at
              FROM barber_bookings
-             ORDER BY appointment_date ASC, appointment_time ASC, created_at ASC"
+             ORDER BY (appointment_date < CURRENT_DATE), appointment_date ASC, appointment_time ASC, created_at ASC"
         );
         $bookings = $bookingStatement->fetchAll();
     }
@@ -87,7 +83,7 @@ $escape = static fn (string $value): string => htmlspecialchars($value, ENT_QUOT
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#080808">
-    <title>Company bookings | Hair Studio</title>
+    <title>Company bookings | Hair Studio Eswatini</title>
     <style>
         :root {
             color-scheme: dark;
@@ -120,7 +116,8 @@ $escape = static fn (string $value): string => htmlspecialchars($value, ENT_QUOT
             gap: 1rem;
         }
         .brand { display: inline-flex; align-items: center; gap: .7rem; font-weight: 700; letter-spacing: .1em; text-decoration: none; text-transform: uppercase; }
-        .brand-mark { display: grid; width: 2.4rem; height: 2.4rem; place-items: center; border: 1px solid var(--accent); border-radius: 50%; color: var(--accent); font-family: Georgia, serif; font-size: 1.1rem; }
+        .brand-mark { display: grid; width: 2.4rem; height: 2.4rem; place-items: center; border: 1px solid var(--accent); border-radius: 50%; overflow: hidden; }
+        .brand-mark img { width: 100%; height: 100%; object-fit: cover; display: block; }
         .top-actions { display: flex; align-items: center; gap: 1rem; }
         .top-actions a { color: var(--muted); font-size: .86rem; text-decoration: none; }
         .top-actions a:hover { color: var(--accent); }
@@ -152,6 +149,20 @@ $escape = static fn (string $value): string => htmlspecialchars($value, ENT_QUOT
         .status { padding: .35rem .65rem; border: 1px solid #6d5824; border-radius: 999px; color: #f0d47a; font-size: .74rem; font-weight: 700; text-transform: capitalize; }
         .status-confirmed { border-color: #315d43; color: #a7e4ba; }
         .status-cancelled { border-color: #714044; color: #ffb7bd; }
+        .notification-badge {
+            display: inline-block;
+            min-width: 20px;
+            height: 20px;
+            padding: 0 .5rem;
+            border-radius: 10px;
+            background: var(--accent);
+            color: #080808;
+            font-size: .7rem;
+            font-weight: 800;
+            text-align: center;
+            line-height: 1;
+            margin-left: .4rem;
+        }
         .booking-details { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .95rem 1.5rem; margin-top: 1rem; }
         .detail-label { display: block; margin-bottom: .25rem; color: #999; font-size: .7rem; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; }
         .detail-value { overflow-wrap: anywhere; color: var(--ink); font-size: .88rem; line-height: 1.5; }
@@ -176,10 +187,13 @@ $escape = static fn (string $value): string => htmlspecialchars($value, ENT_QUOT
     <header class="topbar">
         <div class="topbar-inner">
             <a class="brand" href="../index.php">
-                <span class="brand-mark" aria-hidden="true">H</span>
+                <div class="brand-mark" aria-label="Hair Studio logo"><img src="../assets/hair-studio-logo.jpeg" alt=""></div>
                 <span>Hair Studio · Company</span>
             </a>
             <div class="top-actions">
+                <a href="bookings.php">Bookings<?= $pendingCount > 0 ? '<span class="notification-badge">' . $pendingCount . '</span>' : '' ?></a>
+                <a href="availability.php">Availability</a>
+                <a href="users.php">Users</a>
                 <a href="../index.php">Salon site</a>
                 <form class="logout-form" method="post" action="../index.php">
                     <input type="hidden" name="action" value="logout">
@@ -210,10 +224,26 @@ $escape = static fn (string $value): string => htmlspecialchars($value, ENT_QUOT
                     <?php foreach ($bookings as $booking): ?>
                         <?php
                         $serviceIds = json_decode($booking['service_ids'], true);
-                        $chosenServices = is_array($serviceIds) ? selectedBookingServices($serviceIds) : null;
-                        $serviceNames = $chosenServices === null
-                            ? ['Service details unavailable']
-                            : array_column($chosenServices, 'name');
+                        $serviceNames = [];
+                        if (is_array($serviceIds)) {
+                            foreach ($serviceIds as $serviceId) {
+                                if (is_string($serviceId)) {
+                                    $serviceNames[] = bookingServiceName($serviceId);
+                                }
+                            }
+                        }
+                        if ($serviceNames === []) {
+                            $serviceNames[] = 'Service details unavailable';
+                        }
+
+                        $attendeeStatement = $pdo->prepare(
+                            'SELECT service_id, customer_name, customer_phone, customer_notes
+                             FROM barber_booking_attendees
+                             WHERE booking_id = :booking_id
+                             ORDER BY id ASC'
+                        );
+                        $attendeeStatement->execute(['booking_id' => (int) $booking['id']]);
+                        $attendees = $attendeeStatement->fetchAll();
                         $appointmentDate = DateTimeImmutable::createFromFormat(
                             '!Y-m-d',
                             $booking['appointment_date'],
@@ -237,13 +267,25 @@ $escape = static fn (string $value): string => htmlspecialchars($value, ENT_QUOT
                                 <span class="status<?= $statusClass ?>"><?= $escape($booking['status']) ?></span>
                             </div>
                             <div class="booking-details">
-                                <div>
-                                    <span class="detail-label">Guest</span>
-                                    <div class="detail-value"><?= $escape($booking['customer_name']) ?></div>
-                                </div>
-                                <div>
-                                    <span class="detail-label">Phone</span>
-                                    <div class="detail-value"><a href="tel:<?= $escape($booking['customer_phone']) ?>"><?= $escape($booking['customer_phone']) ?></a></div>
+                                <div class="attendees">
+                                    <span class="detail-label">Attendees</span>
+                                    <div class="detail-value">
+                                        <?php foreach ($attendees as $attendee): ?>
+                                            <div style="margin-bottom: .4rem;">
+                                                <strong><?= $escape($attendee['customer_name']) ?></strong>
+                                                <span style="color: var(--muted); font-size: .78rem;"> · <?= $escape($attendee['customer_phone']) ?></span>
+                                                <br>
+                                                <span style="color: var(--accent); font-size: .78rem;"><?= $escape(bookingServiceName($attendee['service_id'])) ?></span>
+                                                <?php if ($attendee['customer_notes'] !== ''): ?>
+                                                    <br>
+                                                    <span style="color: var(--muted); font-size: .75rem;">Notes: <?= nl2br($escape($attendee['customer_notes']), false) ?></span>
+                                                <?php endif; ?>
+                                            </div>
+                                        <?php endforeach; ?>
+                                        <?php if ($attendees === []): ?>
+                                            <span style="color: var(--muted);"><?= $escape($booking['customer_name']) ?></span>
+                                        <?php endif; ?>
+                                    </div>
                                 </div>
                                 <div>
                                     <span class="detail-label">Services</span>

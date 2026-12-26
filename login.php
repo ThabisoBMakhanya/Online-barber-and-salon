@@ -2,17 +2,16 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/lib/database.php';
+require_once __DIR__ . '/lib/session.php';
+startSecureSession();
 
-$isHttps = isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off';
-session_set_cookie_params([
-    'httponly' => true,
-    'secure' => $isHttps,
-    'samesite' => 'Lax',
-]);
-session_start();
+$nextInput = $_GET['next'] ?? $_POST['next'] ?? '';
+$nextDestination = is_string($nextInput) && $nextInput === 'company/bookings.php'
+    ? 'company/bookings.php'
+    : 'index.php';
 
 if (isset($_SESSION['user_id'])) {
-    header('Location: index.php');
+    header('Location: ' . $nextDestination);
     exit;
 }
 
@@ -22,6 +21,18 @@ function escape(string $value): string
 }
 
 $mode = ($_GET['mode'] ?? '') === 'signup' ? 'signup' : 'login';
+$isCompanyLogin = $nextDestination === 'company/bookings.php';
+$formActionQuery = [];
+if ($mode === 'signup') {
+    $formActionQuery['mode'] = 'signup';
+}
+if ($isCompanyLogin) {
+    $formActionQuery['next'] = $nextDestination;
+}
+$formAction = 'login.php';
+if ($formActionQuery !== []) {
+    $formAction .= '?' . http_build_query($formActionQuery, '', '&', PHP_QUERY_RFC3986);
+}
 $error = '';
 $username = '';
 $csrfToken = $_SESSION['csrf_token'] ??= bin2hex(random_bytes(32));
@@ -104,7 +115,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $_SESSION['username'] = $username;
                 $_SESSION['role'] = $userRole;
                 unset($_SESSION['csrf_token']);
-                header('Location: index.php');
+                header('Location: ' . $nextDestination);
                 exit;
             }
         } catch (PDOException $exception) {
@@ -124,7 +135,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#080808">
-    <title><?= $mode === 'signup' ? 'Create account' : 'Welcome back' ?> | Hair Studio</title>
+    <title><?= $isCompanyLogin ? 'Company sign in' : ($mode === 'signup' ? 'Create account' : 'Welcome back') ?> | Hair Studio Eswatini</title>
     <style>
         :root {
             color-scheme: dark;
@@ -186,7 +197,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         .mobile-brand { display: none; }
         .auth-card h2 { margin: 0 0 .55rem; font-family: Georgia, "Times New Roman", serif; font-size: 2.45rem; font-weight: 400; }
         .subtitle { margin: 0 0 2rem; color: var(--muted); line-height: 1.6; }
-        .switcher { display: grid; grid-template-columns: 1fr 1fr; gap: .35rem; margin-bottom: 1.75rem; padding: .3rem; border: 1px solid var(--line); border-radius: .75rem; }
+        .switcher { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); gap: .35rem; margin-bottom: 1.75rem; padding: .3rem; border: 1px solid var(--line); border-radius: .75rem; }
         .switcher a { padding: .75rem; border-radius: .5rem; color: var(--muted); text-align: center; text-decoration: none; font-size: .9rem; }
         .switcher a[aria-current="page"] { background: var(--surface-raised); color: var(--ink); }
         .error { margin: 0 0 1.25rem; padding: .85rem 1rem; border: 1px solid var(--accent); border-radius: .65rem; background: #17130a; color: var(--ink); font-size: .9rem; line-height: 1.5; }
@@ -216,6 +227,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
         button:hover { background: #e5c65c; }
         .fine-print { margin-top: 1.25rem; color: var(--muted); font-size: .78rem; line-height: 1.55; }
+        .company-entry { margin-top: 1.5rem; padding-top: 1.1rem; border-top: 1px solid var(--line); color: var(--muted); font-size: .84rem; line-height: 1.6; }
+        .company-entry a { color: var(--accent); font-weight: 650; text-underline-offset: 3px; }
         @media (max-width: 900px) {
             body { grid-template-columns: 1fr; }
             .story { display: none; }
@@ -230,39 +243,44 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     </style>
 </head>
 <body>
-    <aside class="story" aria-label="Hair Studio salon">
+    <aside class="story" aria-label="Hair Studio Eswatini salon">
         <div class="brand">
             <img class="brand-logo" src="assets/hair-studio-logo.jpeg" alt="">
-            <span class="brand-name">Hair Studio</span>
+            <span class="brand-name">Hair Studio Eswatini</span>
         </div>
         <div class="story-copy">
-            <span class="eyebrow">Good cuts. Good company.</span>
+            <span class="eyebrow">Cooper Centre, Mbabane &middot; Est. 2020</span>
             <h1>Your chair is waiting.</h1>
-            <p>A considered cut, a clean finish, and a little time to yourself. Welcome to your neighbourhood grooming spot.</p>
+            <p>Serving nothing but the best haircuts since 2020. Join us at Cooper Centre, Unit 30, on Sozisa Road in Mbabane for a fresh cut, a colour change, or a little time in the chair.</p>
         </div>
-        <div class="story-note">A fresh take on the neighbourhood barber.</div>
+        <div class="story-note">Spreading the Fresh Hair Cut Culture in the Kingdom of Eswatini.</div>
     </aside>
 
     <main class="panel">
         <section class="auth-card" aria-labelledby="form-title">
             <div class="brand mobile-brand">
                 <img class="brand-logo" src="assets/hair-studio-logo.jpeg" alt="">
-                <span class="brand-name">Hair Studio</span>
+                <span class="brand-name">Hair Studio Eswatini</span>
             </div>
-            <h2 id="form-title"><?= $mode === 'signup' ? 'Join the club.' : 'Welcome back.' ?></h2>
-            <p class="subtitle"><?= $mode === 'signup' ? 'Create an account to get started.' : 'Sign in to pick up where you left off.' ?></p>
+            <h2 id="form-title"><?= $isCompanyLogin ? 'Company access.' : ($mode === 'signup' ? 'Join the club.' : 'Welcome back.') ?></h2>
+            <p class="subtitle"><?= $isCompanyLogin ? 'Sign in with your company-enabled account to view guest bookings.' : ($mode === 'signup' ? 'Create an account to get started.' : 'Sign in to pick up where you left off.') ?></p>
             <nav class="switcher" aria-label="Account options">
-                <a href="login.php" <?= $mode === 'login' ? 'aria-current="page"' : '' ?>>Sign in</a>
-                <a href="login.php?mode=signup" <?= $mode === 'signup' ? 'aria-current="page"' : '' ?>>Create account</a>
+                <a href="login.php<?= $isCompanyLogin ? '?next=company%2Fbookings.php' : '' ?>" <?= $mode === 'login' ? 'aria-current="page"' : '' ?>>Sign in</a>
+                <?php if (!$isCompanyLogin): ?>
+                    <a href="login.php?mode=signup" <?= $mode === 'signup' ? 'aria-current="page"' : '' ?>>Create account</a>
+                <?php endif; ?>
             </nav>
 
             <?php if ($error !== ''): ?>
                 <p class="error" role="alert"><?= escape($error) ?></p>
             <?php endif; ?>
 
-            <form method="post" action="login.php<?= $mode === 'signup' ? '?mode=signup' : '' ?>">
+            <form method="post" action="<?= escape($formAction) ?>">
                 <input type="hidden" name="csrf_token" value="<?= escape($csrfToken) ?>">
                 <input type="hidden" name="action" value="<?= escape($mode) ?>">
+                <?php if ($isCompanyLogin): ?>
+                    <input type="hidden" name="next" value="company/bookings.php">
+                <?php endif; ?>
                 <label for="username">Username</label>
                 <input
                     id="username"
@@ -302,7 +320,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             <?php if ($mode === 'signup'): ?>
                 <p class="fine-print">By creating an account, you agree to our <a href="#">Terms of Service</a> and <a href="#">Privacy Policy</a>.</p> 
             <?php endif; ?>
-            
+            <?php if ($isCompanyLogin): ?>
+                <p class="company-entry">Company access is limited to accounts enabled by the salon administrator.</p>
+            <?php else: ?>
+                <p class="company-entry">Company staff? <a href="login.php?next=company%2Fbookings.php">Sign in to view bookings</a>.</p>
+            <?php endif; ?>
         </section>
     </main>
 </body>

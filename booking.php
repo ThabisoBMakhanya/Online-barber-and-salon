@@ -1,10 +1,20 @@
 <?php
 declare(strict_types=1);
 
+require_once __DIR__ . '/lib/database.php';
 require_once __DIR__ . '/lib/booking_catalog.php';
+require_once __DIR__ . '/lib/session.php';
+startSecureSession();
+
+if (!isset($_SESSION['user_id'])) {
+    header('Location: login.php');
+    exit;
+}
 
 $services = bookingServices();
 $barbers = bookingBarbers();
+
+$csrfToken = $_SESSION['csrf_token'] ??= bin2hex(random_bytes(32));
 
 $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_THROW_ON_ERROR;
 ?>
@@ -14,7 +24,7 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#080808">
-    <title>Book Now | Hair Studio</title>
+    <title>Book Now | Hair Studio Eswatini</title>
     <style>
         :root {
             color-scheme: dark;
@@ -46,7 +56,8 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_
         }
         .brand-link { display: inline-flex; min-width: 0; align-items: center; gap: .6rem; text-decoration: none; }
         .brand-logo { width: 2.5rem; height: 2.5rem; flex: 0 0 auto; border-radius: 50%; object-fit: cover; }
-        .brand-name { font-size: .78rem; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; }
+        .brand-name { font-size: .78rem; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; white-space: nowrap; }
+        .brand-suffix { display: inline; }
         .salon-link { min-height: 44px; display: inline-flex; align-items: center; color: var(--muted); font-size: .85rem; text-decoration: none; }
         .salon-link:hover { color: var(--accent); }
         .booking-main { width: min(480px, calc(100% - 2rem)); margin: 0 auto; padding: 1.5rem 0 3rem; }
@@ -56,6 +67,8 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_
         h1, h2 { font-family: Georgia, "Times New Roman", serif; font-weight: 400; }
         h1 { margin: .55rem 0 .45rem; font-size: clamp(2rem, 8vw, 2.5rem); line-height: 1.05; }
         .page-intro p { margin-bottom: 0; color: var(--muted); font-size: .92rem; line-height: 1.6; }
+        .page-intro .booking-contact { margin-top: .6rem; color: #888; font-size: .76rem; line-height: 1.6; }
+        .booking-contact a { color: var(--accent); text-decoration: none; }
         .progress { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .25rem; margin: 1.5rem 0; padding: 0; list-style: none; }
         .progress-step { display: grid; justify-items: center; gap: .45rem; color: #858585; font-size: .68rem; text-align: center; }
         .progress-marker { display: grid; width: 28px; height: 28px; place-items: center; border: 1px solid #555; border-radius: 50%; background: #111; color: #aaa; font-size: .75rem; font-weight: 700; }
@@ -172,6 +185,11 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_
         .field textarea { min-height: 94px; resize: vertical; }
         .field input::placeholder, .field textarea::placeholder { color: #858585; }
         .field input:focus, .field textarea:focus { border-color: var(--accent); outline: none; box-shadow: 0 0 0 3px rgb(212 175 55 / 16%); }
+        .attendee-list { display: grid; gap: .9rem; margin-top: 1rem; }
+        .attendee-card { padding: 1rem; border: 1px solid #333; border-radius: 1rem; background: var(--surface-raised); }
+        .attendee-card h4 { margin: 0 0 .8rem; font-size: 1rem; color: var(--ink); }
+        .attendee-service { margin: 0 0 .8rem; color: var(--accent); font-size: .85rem; font-weight: 700; }
+        .attendee-fields { display: grid; gap: .7rem; }
         .order-summary { margin: 1.2rem 0; padding: 1rem; border: 1px solid var(--line); border-radius: 1rem; background: var(--surface); }
         .order-summary h3 { margin: 0 0 .8rem; font-size: .95rem; }
         .summary-list { display: grid; gap: .65rem; margin: 0; }
@@ -200,6 +218,10 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_
             .service-icon { width: 38px; height: 38px; }
             .barber-options { gap: .4rem; }
         }
+        @media (max-width: 420px) {
+            .brand-suffix { display: none; }
+            .booking-header { gap: .5rem; }
+        }
         @media (prefers-reduced-motion: reduce) {
             *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; transition-duration: .01ms !important; }
         }
@@ -207,9 +229,9 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_
 </head>
 <body>
     <header class="booking-header">
-        <a class="brand-link" href="index.php" aria-label="Hair Studio home">
+        <a class="brand-link" href="index.php" aria-label="Hair Studio Eswatini home">
             <img class="brand-logo" src="assets/hair-studio-logo.jpeg" alt="">
-            <span class="brand-name">Hair Studio</span>
+            <span class="brand-name">Hair Studio<span class="brand-suffix"> Eswatini</span></span>
         </a>
         <a class="salon-link" href="index.php">Salon home</a>
     </header>
@@ -219,12 +241,13 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_
             <span class="eyebrow">Your next good cut</span>
             <h1>Book your visit</h1>
             <p>Choose your services, find a time, and share your details. You can select more than one service.</p>
+            <p class="booking-contact">Unit 30, Cooper Centre, Sozisa Road, Mbabane &middot; <a href="tel:+26824106634">+268 2410 6634</a> &middot; <a href="tel:+26876350110">+268 7635 0110</a></p>
         </div>
 
         <ol class="progress" aria-label="Booking progress">
             <li class="progress-step" data-progress-step="0" aria-current="step"><span class="progress-marker">1</span><span>Service</span></li>
-            <li class="progress-step" data-progress-step="1"><span class="progress-marker">2</span><span>Time</span></li>
-            <li class="progress-step" data-progress-step="2"><span class="progress-marker">3</span><span>Details</span></li>
+            <li class="progress-step" data-progress-step="1"><span class="progress-marker">2</span><span>Attendees</span></li>
+            <li class="progress-step" data-progress-step="2"><span class="progress-marker">3</span><span>Time</span></li>
             <li class="progress-step" data-progress-step="3"><span class="progress-marker">4</span><span>Done</span></li>
         </ol>
 
@@ -244,23 +267,35 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_
                         </span>
                         <span class="service-copy">
                             <span class="service-title"><?= htmlspecialchars($service['name'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></span>
-                            <span class="service-meta"><?= (int) $service['duration'] ?> min &middot; E <?= number_format((int) $service['price']) ?></span>
+                            <span class="service-meta"><?= (int) $service['duration'] ?> min &middot; E <?= number_format((int) $service['price']) ?><?= !empty($service['estimated']) ? ' est.' : '' ?></span>
                             <span class="service-description"><?= htmlspecialchars($service['description'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></span>
                         </span>
                         <span class="selection-mark" aria-hidden="true">&check;</span>
                     </button>
                 <?php endforeach; ?>
             </div>
-            <p class="demo-note">Sample services and prices in Swazi Lilangeni. Update these rates to match the salon's current price list.</p>
+            <p class="demo-note">Prices shown in Swazi Lilangeni (E). Items marked est. are rough estimates. Final price and appointment time are confirmed by the salon.</p>
             <p class="selection-status" id="service-selection-status" role="status" aria-live="polite">Choose at least one service to continue.</p>
             <div class="step-actions">
                 <span></span>
-                <button class="primary-button" id="services-continue" type="button" disabled>Choose date and time <span aria-hidden="true">&rarr;</span></button>
+                <button class="primary-button" id="services-continue" type="button" disabled>Choose attendees <span aria-hidden="true">&rarr;</span></button>
             </div>
         </section>
 
-        <section class="step-panel" data-step-panel="1" aria-labelledby="time-heading" hidden>
+        <section class="step-panel" data-step-panel="1" aria-labelledby="attendees-heading" hidden>
             <button class="back-button" type="button" data-back-step="0"><span aria-hidden="true">&larr;</span> Back to services</button>
+            <h2 class="step-heading" id="attendees-heading" tabindex="-1">Add attendees</h2>
+            <p class="step-help">Enter a name and phone number for each person. Each person gets one service.</p>
+            <div id="attendee-list" class="attendee-list"></div>
+            <p class="form-error" id="attendee-error" role="alert" hidden></p>
+            <div class="step-actions">
+                <button class="back-button" type="button" data-back-step="0"><span aria-hidden="true">&larr;</span> Back</button>
+                <button class="primary-button" id="attendees-continue" type="button" disabled>Choose barber and time <span aria-hidden="true">&rarr;</span></button>
+            </div>
+        </section>
+
+        <section class="step-panel" data-step-panel="2" aria-labelledby="time-heading" hidden>
+            <button class="back-button" type="button" data-back-step="1"><span aria-hidden="true">&larr;</span> Back to attendees</button>
             <h2 class="step-heading" id="time-heading" tabindex="-1">Choose barber and time</h2>
             <p class="step-help">Select a barber or choose "Any available", then pick a date and open time.</p>
 
@@ -289,16 +324,6 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_
             <div class="slot-grid" id="slot-grid" role="group" aria-label="Available time slots" aria-busy="false"></div>
             <p class="availability-status" id="availability-status" role="status" aria-live="polite">Choose a date to check available times.</p>
             <p class="demo-note" id="availability-demo-note" hidden>Sample opening hours are shown. Confirm the salon's current schedule before relying on these times.</p>
-            <div class="step-actions">
-                <button class="back-button" type="button" data-back-step="0"><span aria-hidden="true">&larr;</span> Back</button>
-                <button class="primary-button" id="time-continue" type="button" disabled>Continue to details <span aria-hidden="true">&rarr;</span></button>
-            </div>
-        </section>
-
-        <section class="step-panel" data-step-panel="2" aria-labelledby="details-heading" hidden>
-            <button class="back-button" type="button" data-back-step="1"><span aria-hidden="true">&larr;</span> Back to time</button>
-            <h2 class="step-heading" id="details-heading" tabindex="-1">Your details</h2>
-            <p class="step-help">Add the best way to reach you so the salon can confirm your visit.</p>
 
             <div class="order-summary" aria-labelledby="summary-heading">
                 <h3 id="summary-heading">Your booking</h3>
@@ -311,30 +336,19 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_
                 </dl>
             </div>
 
-            <form class="booking-form" id="booking-form" novalidate>
-                <div class="field">
-                    <label for="customer-name">Name</label>
-                    <input id="customer-name" name="name" type="text" autocomplete="name" maxlength="100" required>
-                </div>
-                <div class="field">
-                    <label for="customer-phone">Phone number</label>
-                    <input id="customer-phone" name="phone" type="tel" inputmode="tel" autocomplete="tel" pattern="[\d+\x28\x29. \x2d]{7,20}" maxlength="20" aria-describedby="phone-help" required>
-                    <span class="demo-note" id="phone-help">Include your country code if needed.</span>
-                </div>
-                <div class="field">
-                    <label for="customer-notes">Notes <span class="demo-note">(optional)</span></label>
-                    <textarea id="customer-notes" name="notes" maxlength="500" placeholder="Share a style preference or anything the barber should know."></textarea>
-                </div>
-                <p class="form-error" id="booking-error" role="alert" hidden></p>
-                <button class="primary-button" id="confirm-booking" type="submit" disabled>Confirm booking</button>
-            </form>
+            <p class="form-error" id="booking-error" role="alert" hidden></p>
+
+            <div class="step-actions">
+                <button class="back-button" type="button" data-back-step="1"><span aria-hidden="true">&larr;</span> Back</button>
+                <button class="primary-button" id="time-continue" type="button" disabled>Continue to confirmation <span aria-hidden="true">&rarr;</span></button>
+            </div>
         </section>
 
         <section class="step-panel" data-step-panel="3" aria-labelledby="done-heading" hidden>
             <div class="confirmation">
                 <div class="success-mark" aria-hidden="true">&check;</div>
-                <span class="eyebrow">Booking confirmed</span>
-                <h2 class="step-heading" id="done-heading" tabindex="-1">You're in the chair.</h2>
+                <span class="eyebrow">Booking request received</span>
+                <h2 class="step-heading" id="done-heading" tabindex="-1">The salon has your request.</h2>
                 <p class="confirmation-reference">Reference: <span id="confirmation-reference"></span></p>
                 <div class="confirmation-summary" id="confirmation-summary"></div>
                 <p class="sms-note" id="sms-note"></p>
@@ -354,6 +368,8 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_
     <script>
         const SERVICES = <?= json_encode($services, $jsonFlags) ?>;
         const BARBERS = <?= json_encode($barbers, $jsonFlags) ?>;
+        const CSRF_TOKEN = <?= json_encode($csrfToken) ?>;
+        const PHP_BUILTIN_SERVER = <?= json_encode(PHP_SAPI === 'cli-server') ?>;
         const currency = new Intl.NumberFormat('en-SZ', {
             style: 'currency',
             currency: 'SZL',
@@ -364,6 +380,7 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_
         const state = {
             step: 0,
             services: new Set(),
+            attendees: [],
             barber: 'any',
             date: '',
             time: '',
@@ -377,6 +394,7 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_
         const availabilityStatus = document.getElementById('availability-status');
         const availabilityDemoNote = document.getElementById('availability-demo-note');
         const nextAvailableButton = document.getElementById('next-available');
+        const attendeeList = document.getElementById('attendee-list');
         let availabilityController = null;
         let availabilityRequest = 0;
         let currentSlots = [];
@@ -442,6 +460,111 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_
                 ? `${chosen.length} service${chosen.length === 1 ? '' : 's'} selected · ${totals.duration} min · ${currency.format(totals.price)} total.`
                 : 'Choose at least one service to continue.';
             document.getElementById('services-continue').disabled = chosen.length === 0;
+            renderAttendees();
+        }
+
+        function serviceNameById(serviceId) {
+            const service = SERVICES.find((s) => s.id === serviceId);
+            return service ? service.name : serviceId;
+        }
+
+        function renderAttendees() {
+            attendeeList.replaceChildren();
+            state.attendees = [];
+
+            const chosen = selectedServices();
+            if (chosen.length === 0) return;
+
+            for (const service of chosen) {
+                const existing = state.attendees.find((a) => a.serviceId === service.id);
+                const attendee = {
+                    serviceId: service.id,
+                    name: existing ? existing.name : '',
+                    phone: existing ? existing.phone : '',
+                    notes: existing ? existing.notes : '',
+                };
+                state.attendees.push(attendee);
+
+                const card = document.createElement('div');
+                card.className = 'attendee-card';
+
+                const heading = document.createElement('h4');
+                heading.textContent = `Attendee ${state.attendees.length}`;
+                card.append(heading);
+
+                const serviceLine = document.createElement('p');
+                serviceLine.className = 'attendee-service';
+                serviceLine.textContent = `Service: ${service.name} · ${service.duration} min · ${currency.format(service.price)}`;
+                card.append(serviceLine);
+
+                const fields = document.createElement('div');
+                fields.className = 'attendee-fields';
+
+                const nameField = document.createElement('div');
+                nameField.className = 'field';
+                const nameLabel = document.createElement('label');
+                nameLabel.textContent = 'Name';
+                const nameInput = document.createElement('input');
+                nameInput.type = 'text';
+                nameInput.name = `attendee-${attendee.serviceId}-name`;
+                nameInput.autocomplete = 'name';
+                nameInput.maxlength = '100';
+                nameInput.value = attendee.name;
+                nameInput.required = true;
+                nameInput.placeholder = 'Full name';
+                nameField.append(nameLabel, nameInput);
+
+                const phoneField = document.createElement('div');
+                phoneField.className = 'field';
+                const phoneLabel = document.createElement('label');
+                phoneLabel.textContent = 'Phone number';
+                const phoneInput = document.createElement('input');
+                phoneInput.type = 'tel';
+                phoneInput.inputmode = 'tel';
+                phoneInput.autocomplete = 'tel';
+                phoneInput.name = `attendee-${attendee.serviceId}-phone`;
+                phoneInput.maxlength = '20';
+                phoneInput.pattern = '[\\d+\\(\\)\\. \\-]{7,20}';
+                phoneInput.value = attendee.phone;
+                phoneInput.required = true;
+                phoneInput.placeholder = 'Include country code if needed';
+                phoneField.append(phoneLabel, phoneInput);
+
+                const notesField = document.createElement('div');
+                notesField.className = 'field';
+                const notesLabel = document.createElement('label');
+                notesLabel.textContent = 'Notes (optional)';
+                const notesInput = document.createElement('textarea');
+                notesInput.name = `attendee-${attendee.serviceId}-notes`;
+                notesInput.maxlength = '500';
+                notesInput.value = attendee.notes;
+                notesInput.placeholder = 'Style preference or anything the barber should know';
+                notesField.append(notesLabel, notesInput);
+
+                fields.append(nameField, phoneField, notesField);
+                card.append(fields);
+
+                nameInput.addEventListener('input', () => {
+                    attendee.name = nameInput.value.trim();
+                    updateAttendeeContinue();
+                });
+                phoneInput.addEventListener('input', () => {
+                    attendee.phone = phoneInput.value.trim();
+                    updateAttendeeContinue();
+                });
+                notesInput.addEventListener('input', () => {
+                    attendee.notes = notesInput.value.trim();
+                });
+
+                attendeeList.append(card);
+            }
+
+            updateAttendeeContinue();
+        }
+
+        function updateAttendeeContinue() {
+            const allValid = state.attendees.every((a) => a.name !== '' && a.phone !== '');
+            document.getElementById('attendees-continue').disabled = !allValid;
         }
 
         function renderDateStrip() {
@@ -523,11 +646,13 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_
                 date,
                 services: [...state.services].join(','),
             });
-            const options = { headers: { Accept: 'application/json' }, signal };
-            let response = await fetch(`/api/availability?${params}`, options);
+            const options = { headers: { Accept: 'application/json', 'X-CSRF-Token': CSRF_TOKEN }, signal, credentials: 'include' };
+            let response = await fetch(
+                `${PHP_BUILTIN_SERVER ? '/api/availability.php' : '/api/availability'}?${params}`,
+                options
+            );
 
-            // PHP's built-in server ignores rewrite rules, so use the script URL there.
-            if (response.status === 404) {
+            if (!PHP_BUILTIN_SERVER && response.status === 404) {
                 response = await fetch(`/api/availability.php?${params}`, options);
             }
 
@@ -690,29 +815,38 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_
             }
         }
 
-        function updateConfirmButton() {
-            const form = document.getElementById('booking-form');
-            document.getElementById('confirm-booking').disabled = !state.time
-                || !form.elements.name.value.trim()
-                || !form.elements.phone.value.trim();
-        }
-
         function createReference() {
             const bytes = new Uint8Array(4);
             crypto.getRandomValues(bytes);
             return `HS-${Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('').toUpperCase()}`;
         }
 
-        async function submitBooking(event) {
-            event.preventDefault();
-            const form = document.getElementById('booking-form');
-            if (!form.reportValidity() || !state.time) return;
+        async function submitBooking() {
+            if (!state.time) return;
 
-            const submitButton = document.getElementById('confirm-booking');
             const errorMessage = document.getElementById('booking-error');
-            const originalLabel = submitButton.textContent;
             const totals = bookingTotals();
             const barber = barberById.get(state.barber);
+
+            // Build attendees from the rendered form inputs
+            const attendees = state.attendees.map((attendee) => {
+                const nameInput = document.querySelector(`input[name="attendee-${attendee.serviceId}-name"]`);
+                const phoneInput = document.querySelector(`input[name="attendee-${attendee.serviceId}-phone"]`);
+                const notesInput = document.querySelector(`textarea[name="attendee-${attendee.serviceId}-notes"]`);
+                return {
+                    service_id: attendee.serviceId,
+                    customer_name: nameInput ? nameInput.value.trim() : attendee.name,
+                    customer_phone: phoneInput ? phoneInput.value.trim() : attendee.phone,
+                    customer_notes: notesInput ? notesInput.value.trim() : attendee.notes,
+                };
+            });
+
+            if (attendees.some((a) => a.customer_name === '' || a.customer_phone === '')) {
+                errorMessage.textContent = 'Please fill in name and phone for every attendee.';
+                errorMessage.hidden = false;
+                return false;
+            }
+
             const payload = {
                 services: selectedServices().map((service) => service.id),
                 barber: state.barber,
@@ -720,25 +854,22 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_
                 time: state.time,
                 durationMinutes: totals.duration,
                 total: totals.price,
-                customer: {
-                    name: form.elements.name.value.trim(),
-                    phone: form.elements.phone.value.trim(),
-                    notes: form.elements.notes.value.trim(),
-                },
+                attendees,
             };
 
             errorMessage.hidden = true;
-            submitButton.disabled = true;
-            submitButton.textContent = 'Submitting...';
 
             try {
                 const options = {
                     method: 'POST',
-                    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+                    headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-Token': CSRF_TOKEN },
                     body: JSON.stringify(payload),
                 };
-                let response = await fetch('/api/bookings', options);
-                if (response.status === 404) {
+                let response = await fetch(
+                    PHP_BUILTIN_SERVER ? '/api/bookings.php' : '/api/bookings',
+                    { ...options, credentials: 'include' }
+                );
+                if (!PHP_BUILTIN_SERVER && response.status === 404) {
                     response = await fetch('/api/bookings.php', options);
                 }
                 const result = await readApiResponse(response, 'Booking');
@@ -753,16 +884,16 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_
                         : createReference(),
                     demo: result.demo === true,
                     smsSent: result.smsSent === true,
+                    attendeeCount: typeof result.attendee_count === 'number' ? result.attendee_count : attendees.length,
                 };
                 state.confirmed = booking;
                 renderConfirmation(booking);
                 showStep(3);
+                return true;
             } catch (error) {
                 errorMessage.textContent = error.message || 'Your booking could not be submitted. Please try again.';
                 errorMessage.hidden = false;
-            } finally {
-                submitButton.textContent = originalLabel;
-                updateConfirmButton();
+                return false;
             }
         }
 
@@ -770,7 +901,9 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_
             const chosen = selectedServices();
             const summary = document.getElementById('confirmation-summary');
             summary.replaceChildren();
+            const attendees = booking.attendees || [];
             const details = [
+                `Attendees: ${attendees.length}`,
                 `Services: ${chosen.map((service) => service.name).join(', ')}`,
                 `Barber: ${booking.barberName}`,
                 `Date and time: ${formatLongDate(booking.date)} at ${booking.time}`,
@@ -783,12 +916,26 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_
                 summary.append(line);
             }
 
+            const attendeeLines = document.createElement('div');
+            attendeeLines.style.marginTop = '.8rem';
+            attendeeLines.style.fontSize = '.82rem';
+            attendeeLines.style.lineHeight = '1.5';
+            for (const attendee of attendees) {
+                const line = document.createElement('p');
+                line.textContent = `${attendee.customer_name} · ${attendee.customer_phone} · ${serviceNameById(attendee.service_id)}`;
+                attendeeLines.append(line);
+            }
+            if (attendeeLines.children.length > 0) {
+                summary.append(attendeeLines);
+            }
+
             document.getElementById('confirmation-reference').textContent = booking.reference;
+            const firstPhone = attendees.length > 0 ? attendees[0].customer_phone : '';
             document.getElementById('sms-note').textContent = booking.demo
-                ? `SMS reminders are not connected in this demo. No message was sent to ${booking.customer.phone}.`
+                ? `SMS reminders are not connected in this demo. No message was sent.`
                 : booking.smsSent
-                    ? `An SMS reminder was sent to ${booking.customer.phone}.`
-                    : `The salon can contact you at ${booking.customer.phone}. SMS reminders are not connected yet.`;
+                    ? `An SMS reminder was sent to ${firstPhone}.`
+                    : `Your request is saved. The salon can contact you to confirm the visit. SMS reminders are not connected yet.`;
             const demoNote = document.getElementById('demo-confirmation-note');
             demoNote.hidden = !booking.demo;
             demoNote.textContent = booking.demo
@@ -805,39 +952,47 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_
         }
 
         function downloadCalendarEvent() {
-            if (!state.confirmed) return;
-            const booking = state.confirmed;
-            const [year, month, day] = booking.date.split('-').map(Number);
-            const [hour, minute] = booking.time.split(':').map(Number);
-            const start = new Date(year, month - 1, day, hour, minute);
-            const end = new Date(start.getTime() + booking.durationMinutes * 60_000);
-            const title = `${selectedServices().map((service) => service.name).join(' + ')} at Hair Studio`;
-            const description = `Booking reference: ${booking.reference}\nBarber: ${booking.barberName}\nTotal: ${currency.format(booking.total)}`;
-            const calendar = [
-                'BEGIN:VCALENDAR',
-                'VERSION:2.0',
-                'PRODID:-//Hair Studio//Booking//EN',
-                'CALSCALE:GREGORIAN',
-                'BEGIN:VEVENT',
-                `UID:${icsEscape(booking.reference)}@hair-studio`,
-                `DTSTAMP:${toCalendarDate(new Date())}`,
-                `DTSTART:${toCalendarDate(start)}`,
-                `DTEND:${toCalendarDate(end)}`,
-                `SUMMARY:${icsEscape(title)}`,
-                `DESCRIPTION:${icsEscape(description)}`,
-                'END:VEVENT',
-                'END:VCALENDAR',
-            ].join('\r\n');
-            const blob = new Blob([calendar], { type: 'text/calendar;charset=utf-8' });
-            const url = URL.createObjectURL(blob);
-            const link = document.createElement('a');
-            link.href = url;
-            link.download = `hair-studio-${booking.reference}.ics`;
-            link.hidden = true;
-            document.body.append(link);
-            link.click();
-            link.remove();
-            window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+            if (!state.confirmed) {
+                alert('No booking to add to calendar. Please complete your booking first.');
+                return;
+            }
+            try {
+                const booking = state.confirmed;
+                const [year, month, day] = booking.date.split('-').map(Number);
+                const [hour, minute] = booking.time.split(':').map(Number);
+                const start = new Date(year, month - 1, day, hour, minute);
+                const end = new Date(start.getTime() + booking.durationMinutes * 60_000);
+                const title = `${selectedServices().map((service) => service.name).join(' + ')} at Hair Studio Eswatini`;
+                const description = `Booking reference: ${booking.reference}\nBarber: ${booking.barberName}\nTotal: ${currency.format(booking.total)}`;
+                const calendar = [
+                    'BEGIN:VCALENDAR',
+                    'VERSION:2.0',
+                    'PRODID:-//Hair Studio//Booking//EN',
+                    'CALSCALE:GREGORIAN',
+                    'BEGIN:VEVENT',
+                    `UID:${icsEscape(booking.reference)}@hair-studio`,
+                    `DTSTAMP:${toCalendarDate(new Date())}`,
+                    `DTSTART:${toCalendarDate(start)}`,
+                    `DTEND:${toCalendarDate(end)}`,
+                    `SUMMARY:${icsEscape(title)}`,
+                    `DESCRIPTION:${icsEscape(description)}`,
+                    'END:VEVENT',
+                    'END:VCALENDAR',
+                ].join('\r\n');
+                const blob = new Blob([calendar], { type: 'text/calendar;charset=utf-8' });
+                const url = URL.createObjectURL(blob);
+                const link = document.createElement('a');
+                link.href = url;
+                link.download = `hair-studio-${booking.reference}.ics`;
+                link.hidden = true;
+                document.body.append(link);
+                link.click();
+                link.remove();
+                window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+            } catch (error) {
+                alert('Could not create calendar event. Please try again.');
+                console.error(error);
+            }
         }
 
         serviceCards.forEach((card) => {
@@ -852,8 +1007,13 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_
 
         document.getElementById('services-continue').addEventListener('click', () => {
             if (!state.services.size) return;
-            renderDateStrip();
+            renderAttendees();
             showStep(1);
+        });
+
+        document.getElementById('attendees-continue').addEventListener('click', () => {
+            renderDateStrip();
+            showStep(2);
             loadAvailability();
         });
 
@@ -868,17 +1028,13 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_
         });
 
         nextAvailableButton.addEventListener('click', findNextAvailable);
-        document.getElementById('time-continue').addEventListener('click', () => {
+        document.getElementById('time-continue').addEventListener('click', async () => {
             if (!state.time) return;
-            renderOrderSummary();
-            showStep(2);
-            updateConfirmButton();
+            await submitBooking();
         });
         document.querySelectorAll('[data-back-step]').forEach((button) => {
             button.addEventListener('click', () => showStep(Number(button.dataset.backStep)));
         });
-        document.getElementById('booking-form').addEventListener('input', updateConfirmButton);
-        document.getElementById('booking-form').addEventListener('submit', submitBooking);
         document.getElementById('add-to-calendar').addEventListener('click', downloadCalendarEvent);
 
         createDateOptions();
